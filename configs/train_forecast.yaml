@@ -1,0 +1,82 @@
+defaults:
+  - default
+  - _self_
+
+model:
+  vision_encoder:
+    upsample: 2
+  decoder:
+    dim: 384
+    heads: 6
+    num_decoder_blocks: 6
+
+training:
+  gradient_accumulation_steps: 2
+  save_criteria:
+    "KubricForecasting/RLTL": "min"
+
+logging:
+  min_freq_eval: 20
+  min_freq_viz: 20
+
+data:
+  image_size: [768, 1024]
+  datasets:
+    KubricA:
+      name: "Kubric"
+      subname: "KubricA"
+      dir: "kubric/"
+      conditioning:
+        training_image_random_drop_start_t: 1
+        training_image_random_drop_end_t: 24    # image = image[:np.random.randint(start_t, end_t)]
+      modes:
+        train:
+          seq_len: 24
+          num_tracks: ${data.default_num_tracks}
+          sampling_weight: 1.0
+
+    KubricForecasting:
+      name: "KubricForecasting"
+      subname: "KubricForecasting"
+      dir: "kubric/"
+      logging:
+        freq_eval: 20
+        freq_viz: 20
+      conditioning:
+        window_size: 24
+        visibility_threshold: 0.5
+      modes:
+        val:
+          evaluation_seed: 0
+          seq_len: 24
+          num_tracks: 1024
+          sampling_image_drop_start_t: 1
+          repeats: 64
+          task: "prediction"
+          use_support_points: False
+        viz:
+          seq_len: 24
+          num_tracks: 1024
+          sampling_image_drop_start_t: 1
+          repeats: 3
+          plot_background: False
+          use_support_points: False
+
+    KubricForecastingOOD:
+      name: "KubricForecastingOOD"
+      subname: "KubricForecastingOOD"
+      dir: "kubric/"
+      logging:
+        freq_eval: 20
+      conditioning:
+        window_size: 24
+        visibility_threshold: 0.5
+      modes:
+        val:
+          evaluation_seed: 0
+          seq_len: 24
+          num_tracks: 1024
+          sampling_image_drop_start_t: 1
+          repeats: 64
+          task: "prediction"
+          use_support_points: False

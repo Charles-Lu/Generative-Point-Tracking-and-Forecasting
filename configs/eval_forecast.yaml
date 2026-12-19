@@ -1,0 +1,10 @@
+defaults:
+  - default
+  - train_forecast
+  - _self_
+
+training:
+  load_path: null  # required: training.load_path=<snapshot, best or training-state file>
+  # Both set: evaluate, then visualize, without training.
+  eval_only: True
+  viz_only: True

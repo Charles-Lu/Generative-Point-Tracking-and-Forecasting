@@ -1,0 +1,75 @@
+model:
+  vision_encoder:
+    compile: True
+    backbone:
+      code_dir: dinov3  # Relative paths resolve from the directory where train.py runs.
+      weights_path: checkpoints/dinov3_vits16_pretrain_lvd1689m-08c60483.pth
+    upsample: ???  # 1 (none) or a power of 2; the release configs use 2.
+  decoder:
+    dim: 384
+    heads: 6
+    num_decoder_blocks: 6
+    use_qknorm: True
+    use_rope2d: True
+  predictor:
+    training_time_distribution: "lognorm"  # "lognorm" or "uniform"
+    sampling_steps: 10
+    tracking_context_noise: 0.15
+    forecasting_context_noise: 0.02
+    t_randomness: "BT"  # "B" or "BT"
+    predict_by: "frame"  # "frame" or "point"
+  context:
+    tracking_stride: 8
+    forecasting_stride: 1
+    query_rope_max_gap: 48
+    query_rope_augmentation_prob: 0.5
+  loss:
+    visibility_weight: 0.5
+
+training:
+  batch_size: 1
+  num_epochs: 661  # Training stops after epoch 660 (counting from 0), at 200k optimizer updates: the released weights.
+  num_steps_per_epoch: 300  # Optimizer updates per epoch; each update uses gradient_accumulation_steps microbatches.
+  num_warmup_epochs: 20
+  num_workers: 8
+  gradient_accumulation_steps: 2
+  ema_rate: 0.9999
+  mixed_precision: "bf16"  # "bf16" or "no" (float32)
+  load_path: null  # training: a training_state.pth to resume; eval/viz: any file with EMA weights
+  save_criteria: ???
+  eval_only: False
+  viz_only: False
+  factorize_points: True  # True: training points attend within random equal-size groups; False: all points jointly
+  optimizer:
+    lr: 3e-4
+    min_lr: 3e-4  # Equal to lr, so the learning rate stays constant after warmup.
+    grad_clip: 1.0
+    weight_decay: 0.0
+
+evaluation:
+  fvmd:
+    cell_size: 5
+    cube_frames: 4
+  # Points per sampling call when validation repeats are batched (train.validate_one_dataset);
+  # Evaluation computes attention in float32, so about half as many points fit an L40S as in bfloat16.
+  points_per_call: 16384
+
+logging:
+  name: ???
+  save_path: "weights"
+  wandb_path: "/tmp/wandb"
+  wandb_project: "gen-points"
+  wandb_entity: null  # null uses the default entity of the logged-in W&B account
+  wandb_mode: "online"  # "online", "offline" or "disabled"
+  min_freq_eval: 10
+  min_freq_viz: 40
+  num_viz_samples: null
+  freq_save: 10
+  eval_first_epoch: True
+
+data:
+  base_dir: ???
+  image_size: [768, 1024]
+  default_num_tracks: 1024
+
+

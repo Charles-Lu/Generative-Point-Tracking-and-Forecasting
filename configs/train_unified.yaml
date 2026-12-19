@@ -1,0 +1,108 @@
+defaults:
+  - default
+  - _self_
+
+model:
+  vision_encoder:
+    upsample: 2
+  decoder:
+    dim: 384
+    heads: 6
+    num_decoder_blocks: 6
+
+training:
+  gradient_accumulation_steps: 2  # Two independent task draws per optimizer update, one per microbatch.
+  ema_rate: 0.9999
+  save_criteria:
+    "TAPVid_DAVIS/average_pts_within_thresh": "max"
+  optimizer:
+    lr: 3e-4
+    min_lr: 3e-4
+
+logging:
+  min_freq_eval: 20
+  min_freq_viz: 20
+
+data:
+  base_dir: ???
+  image_size: [768, 1024]
+  datasets:
+    KubricA:
+      name: "Kubric"
+      subname: "KubricA"
+      dir: "kubric/"
+      conditioning:
+        training_image_random_drop_start_t: 1
+        training_image_random_drop_end_t: 24    # image = image[:np.random.randint(start_t, end_t)]
+      modes:
+        train:
+          seq_len: 24
+          num_tracks: ${data.default_num_tracks}
+          sampling_weight: 0.5
+
+    KubricEPanning:
+      name: "Kubric"
+      subname: "KubricEPanning"
+      dir: "kubric/"
+      conditioning:
+        training_image_random_drop_start_t: 1000000
+        training_image_random_drop_end_t: 1000001    # image = image[:np.random.randint(start_t, end_t)]
+      modes:
+        train:
+          seq_len: 16
+          num_tracks: ${data.default_num_tracks}
+          sampling_weight: 0.5
+
+    TAPVid_DAVIS:
+      name: "TAPVid_DAVIS"
+      subname: "TAPVid_DAVIS"
+      dir: tap-vid/tapvid_davis
+      logging:
+        freq_eval: ${logging.min_freq_eval}
+        freq_viz: ${logging.min_freq_viz}
+      conditioning:
+        window_size: 16
+        visibility_threshold: 0.9
+      modes:
+        val:
+          evaluation_seed: 0
+          seq_len: null
+          sampling_image_drop_start_t: 100000
+          repeats: 1
+          task: "tracking"
+          use_support_points: True
+        viz:
+          seq_len: null
+          sampling_image_drop_start_t: 100000
+          repeats: 3
+          plot_background: True
+          # As in train_tracking: with attention in float32 during evaluation, support points on the 32x32 demo grid
+          # do not fit an L40S beside the training state.
+          use_support_points: False
+
+    KubricForecasting:
+      name: "KubricForecasting"
+      subname: "KubricForecasting"
+      dir: "kubric/"
+      logging:
+        freq_eval: 40
+        freq_viz: 40
+      conditioning:
+        window_size: 24
+        visibility_threshold: 0.5
+      modes:
+        val:
+          evaluation_seed: 0
+          seq_len: 24
+          sampling_image_drop_start_t: 1
+          num_tracks: 1024
+          repeats: 64
+          task: "prediction"
+          use_support_points: False
+        viz:
+          seq_len: 24
+          sampling_image_drop_start_t: 1
+          num_tracks: 1024
+          repeats: 3
+          plot_background: False
+          use_support_points: False

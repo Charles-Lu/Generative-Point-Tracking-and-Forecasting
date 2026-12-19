@@ -1,0 +1,40 @@
+defaults:
+  - default
+  - train_tracking
+  - _self_
+
+training:
+  load_path: null  # required: training.load_path=<snapshot, best or training-state file>
+  eval_only: True
+
+model:
+  predictor:
+    predict_by: "point"
+
+data:
+  datasets:
+    TAPVid_Kinetics:
+      name: "TAPVid_Kinetics"
+      subname: "TAPVid_Kinetics"
+      dir: tap-vid/tapvid_kinetics/npz
+      logging:
+        freq_eval: ${logging.min_freq_eval}
+        freq_viz: 40
+      conditioning:
+        window_size: 16
+        visibility_threshold: 0.9
+      modes:
+        val:
+          evaluation_seed: 0
+          seq_len: null
+          predict_by: point
+          sampling_image_drop_start_t: 100000
+          repeats: 1
+          task: "tracking"
+          use_support_points: True
+        viz:
+          seq_len: null
+          sampling_image_drop_start_t: 100000
+          repeats: 2
+          plot_background: True
+          use_support_points: False

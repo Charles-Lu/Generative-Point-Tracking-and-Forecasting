@@ -1,0 +1,63 @@
+defaults:
+  - default
+  - _self_
+
+model:
+  vision_encoder:
+    upsample: 2
+  decoder:
+    dim: 384
+    heads: 6
+    num_decoder_blocks: 6
+
+training:
+  gradient_accumulation_steps: 2
+  save_criteria:
+    "TAPVid_DAVIS/average_pts_within_thresh": "max"
+  load_path: null
+
+logging:
+  min_freq_eval: 20
+  min_freq_viz: 20
+
+data:
+  image_size: [768, 1024]
+  datasets:
+    KubricEPanning:
+      name: "Kubric"
+      subname: "KubricEPanning"
+      dir: "kubric/"
+      conditioning:
+        training_image_random_drop_start_t: 1000000
+        training_image_random_drop_end_t: 1000001    # image = image[:np.random.randint(start_t, end_t)]
+      modes:
+        train:
+          seq_len: 16
+          num_tracks: ${data.default_num_tracks}
+          sampling_weight: 1.0
+
+    TAPVid_DAVIS:
+      name: "TAPVid_DAVIS"
+      subname: "TAPVid_DAVIS"
+      dir: tap-vid/tapvid_davis
+      logging:
+        freq_eval: ${logging.min_freq_eval}
+        freq_viz: ${logging.min_freq_viz}
+      conditioning:
+        window_size: 16
+        visibility_threshold: 0.9
+      modes:
+        val:
+          evaluation_seed: 0
+          seq_len: null
+          sampling_image_drop_start_t: 100000
+          repeats: 1
+          task: "tracking"
+          use_support_points: True
+        viz:
+          seq_len: null
+          sampling_image_drop_start_t: 100000
+          repeats: 2
+          plot_background: True
+          use_support_points: False
+
