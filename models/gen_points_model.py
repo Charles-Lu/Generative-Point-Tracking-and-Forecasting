@@ -577,10 +577,7 @@ def window_context_noise(
         selected_times,
         query_t,
         prediction_size,
-        drop_t,
-        num_frames,
-        tracking_context_noise,
-        forecasting_context_noise,
+        context_noise_level,
         dtype,
 ):
     """Context mask and context-noise levels of one sliding-window step.
@@ -589,11 +586,8 @@ def window_context_noise(
     noised to that slot's level (0 is clean, 1 is pure noise), and samples the
     other slots. The rule, in the order it is applied:
       - the context mask covers all but the last `prediction_size` slots;
-      - the context-noise level follows the task of the whole call, not the
-        slot's frame: a forecasting call (drop_t < num_frames, some frames
-        without image features) uses `forecasting_context_noise` for all its
-        context, also the frames it observed before drop_t; a tracking call
-        (every frame has image features) uses `tracking_context_noise`;
+      - every context slot gets `context_noise_level`, which depends on whether
+        the step tracks or forecasts, not on the slot's own frame;
       - only the clean query prefix (slot 0) gets 0,
         while the window's own copy of the query frame is a context slot
         and keeps its level, as in training;
@@ -605,10 +599,7 @@ def window_context_noise(
             slot 0 is the query prefix.
         query_t: (B, N) query frame of each point.
         prediction_size: number of trailing slots to predict.
-        drop_t: first frame without image features.
-        num_frames: number of frames in the sampled sequence.
-        tracking_context_noise: context-noise level of a tracking call.
-        forecasting_context_noise: context-noise level of a forecasting call.
+        context_noise_level: context-noise level of this step.
         dtype: floating dtype of the noise levels.
 
     Returns:
@@ -622,8 +613,7 @@ def window_context_noise(
     context_mask = context_mask.expand(B, N, L, 1).clone()
 
     slot_times = selected_times.view(1, 1, L, 1)
-    level = forecasting_context_noise if drop_t < num_frames else tracking_context_noise
-    context_noise_levels = torch.full_like(context_mask, level, dtype=dtype)
+    context_noise_levels = torch.full_like(context_mask, context_noise_level, dtype=dtype)
 
     query_times = query_t.view(B, N, 1, 1)
     context_noise_levels[:, :, 0] = 0
@@ -702,7 +692,7 @@ class GenPointsModel(nn.Module):
 
         # Sliding-window sampling strides before and after the first frame
         # without image features, and the context-noise levels of tracking and
-        # forecasting calls (see window_context_noise).
+        # forecasting steps (see window_context_noise).
         self.tracking_stride = tracking_stride
         self.forecasting_stride = forecasting_stride
         # A non-positive stride would never advance the window schedule.
@@ -955,12 +945,9 @@ class GenPointsModel(nn.Module):
         Sliding-window inference. `sliding_window_schedule` gives each step's
         predicted frames and model window: tracking_stride before the first
         frame without image features (sampling_image_drop_start_t) and
-        forecasting_stride from that frame on. `window_context_noise` gives the
-        context mask and context-noise levels of each window:
-        predictor_forecasting_context_noise throughout a forecasting call
-        (sampling_image_drop_start_t less than the number of frames), including its
-        observed frames, and predictor_tracking_context_noise throughout a
-        tracking call.
+        forecasting_stride from that frame on. The context noise of a window is
+        predictor_tracking_context_noise when the step predicts frames with images,
+        and predictor_forecasting_context_noise when it predicts frames without them.
 
         Callers start every sequence at its query frame: the batch holds one
         video (B=1), every query_t is 0, and all queries use the image
@@ -1060,14 +1047,14 @@ class GenPointsModel(nn.Module):
                 if slot == 0 or frame_t < drop_t
             ], dim=2)
 
+            # No step crosses drop_t, so each step either tracks or forecasts.
+            is_tracking_step = prediction_start < drop_t
             context_mask, context_noise_levels = window_context_noise(
                 selected_times=selected_times,
                 query_t=query_t,
                 prediction_size=prediction_size,
-                drop_t=drop_t,
-                num_frames=T,
-                tracking_context_noise=self.predictor_tracking_context_noise,
-                forecasting_context_noise=self.predictor_forecasting_context_noise,
+                context_noise_level=(self.predictor_tracking_context_noise if is_tracking_step
+                                     else self.predictor_forecasting_context_noise),
                 dtype=position_queue.dtype,
             )
 
